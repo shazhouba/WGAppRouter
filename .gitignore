@@ -1,0 +1,23 @@
+# macOS / SwiftPM 构建与打包产物
+.build/
+.swiftpm/
+dist/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+.DS_Store
+
+# 运行时敏感配置、密钥与日志（防止意外入库）
+config.json
+*.bak*
+sing-box.active.json
+sing-box.candidate.json
+dns_backup.json
+cache.db
+*.conf
+*.key
+*.pem
+*.p12
+*.log
+*.log.*
