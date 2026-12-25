@@ -56,13 +56,17 @@ public enum SingBoxConfigCompiler {
         detectedLocalDNS: String? = nil,
         ruleSetDir: String? = nil
     ) throws -> [String: Any] {
-        // 1. 收集所有被激活的隧道（一期通常 1 条，天生支持多线路扩展）
-        let enabledTunnels = config.tunnels.filter(\.enabled)
-        guard let defaultTunnel = config.activeDefaultTunnel, !enabledTunnels.isEmpty else {
+        // 1. 仅按需编译「当前默认主线路 + 被任意启用规则显式引用的线路」；
+        //    闲置备用线路保持 enabled=true 可随时一键切换，但不编译进 sing-box，避免后台空跑 25s WireGuard 保活心跳
+        guard let defaultTunnel = config.activeDefaultTunnel, defaultTunnel.enabled else {
+            throw ConfigCompileError.noActiveTunnel
+        }
+        let activeTunnels = collectReferencedActiveTunnels(config: config, defaultTunnel: defaultTunnel)
+        guard !activeTunnels.isEmpty else {
             throw ConfigCompileError.noActiveTunnel
         }
 
-        for tunnel in enabledTunnels {
+        for tunnel in activeTunnels {
             let errors = tunnel.validationErrors
             if !errors.isEmpty {
                 throw ConfigCompileError.invalidTunnel(tunnel.name, errors)
@@ -81,7 +85,7 @@ public enum SingBoxConfigCompiler {
         // 3. 按协议分别构建 WireGuard endpoints 与 VLESS + Reality outbounds
         var wireguardEndpoints: [[String: Any]] = []
         var outbounds: [[String: Any]] = []
-        for tunnel in enabledTunnels {
+        for tunnel in activeTunnels {
             switch tunnel.protocolType {
             case .wireguard:
                 wireguardEndpoints.append(
@@ -99,7 +103,7 @@ public enum SingBoxConfigCompiler {
         // 4. 构建 DNS 服务器与规则（联动单 App 域名子规则，并保护隧道域名 Endpoint 不死锁）
         let dnsConfig = buildDNSConfig(
             config: config,
-            enabledTunnels: enabledTunnels,
+            enabledTunnels: activeTunnels,
             defaultTunnel: defaultTunnel,
             localDNSServer: localDNSServer
         )
@@ -110,7 +114,7 @@ public enum SingBoxConfigCompiler {
         // 6. 构建 3 层优先级路由规则（含按需挂载的本地二进制 rule_set）
         let routeConfig = buildRouteConfig(
             config: config,
-            enabledTunnels: enabledTunnels,
+            enabledTunnels: activeTunnels,
             defaultTunnel: defaultTunnel,
             resolvedRuleSets: resolvedRuleSets
         )
@@ -1025,6 +1029,42 @@ public enum SingBoxConfigCompiler {
     }
 
     // MARK: - Helpers
+
+    /// 按需收集真正需要编译启动的线路：始终包含默认主线路，外加被任意启用中的 App 策略或全局规则显式指定的线路
+    private static func collectReferencedActiveTunnels(
+        config: AppRouterConfig,
+        defaultTunnel: WireGuardTunnel
+    ) -> [WireGuardTunnel] {
+        var referencedIDs: Set<UUID> = [defaultTunnel.id]
+
+        func recordTarget(_ target: RouteTarget) {
+            if case .tunnel(let tid) = target,
+               let resolved = config.resolveTunnel(for: tid),
+               resolved.enabled {
+                referencedIDs.insert(resolved.id)
+            }
+        }
+
+        for policy in config.appPolicies where policy.enabled {
+            switch policy.mode {
+            case .followGlobal, .direct:
+                break
+            case .tunnel(let tid):
+                recordTarget(.tunnel(tid))
+            case .custom(let defaultTarget, let subRules):
+                recordTarget(defaultTarget)
+                for subRule in subRules where subRule.enabled {
+                    recordTarget(subRule.target)
+                }
+            }
+        }
+
+        for globalRule in config.globalTargetRules where globalRule.enabled {
+            recordTarget(globalRule.target)
+        }
+
+        return config.tunnels.filter { $0.enabled && referencedIDs.contains($0.id) }
+    }
 
     private static func selectSafeLocalDNS(detected: String?, fallback: String) -> String {
         if let detected = detected?.trimmingCharacters(in: .whitespacesAndNewlines),

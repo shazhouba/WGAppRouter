@@ -403,12 +403,18 @@ final class SingBoxConfigCompilerTests: XCTestCase {
         XCTAssertTrue(pureJSON.contains("\"port\" : 443"))
         XCTAssertTrue(pureJSON.contains("\"detour\" : \"\(realityTunnel.outboundTag)\""))
 
-        // 场景 B：同一服务器 203.0.113.1 上 WireGuard (UDP/51820) + VLESS Reality (TCP/443) 共存，主线路为 Reality
+        // 场景 B：同一服务器 203.0.113.1 上 WireGuard (UDP/51820) + VLESS Reality (TCP/443) 同时被策略引用，真正双协议共存
+        let corpWGPolicy = AppPolicy(
+            displayName: "CorpSSH",
+            matchType: .processName("ssh"),
+            mode: .tunnel(wgTunnel.id),
+            enabled: true
+        )
         let hybridConfig = AppRouterConfig(
             tunnels: [wgTunnel, realityTunnel],
             defaultTunnelId: realityTunnel.id,
             globalMode: .whitelist,
-            appPolicies: [belayPolicy, chromePolicy],
+            appPolicies: [belayPolicy, chromePolicy, corpWGPolicy],
             networkSettings: NetworkSettings(bypassPrivateNetworks: true, dnsStrategy: .smartFakeIP)
         )
         let hybridJSON = try SingBoxConfigCompiler.compile(
@@ -424,8 +430,41 @@ final class SingBoxConfigCompilerTests: XCTestCase {
         XCTAssertTrue(hybridJSON.contains("\"network\" : \"tcp\""))
         XCTAssertTrue(hybridJSON.contains("\"port\" : 443"))
 
+        // 场景 C (v1.5.2)：双线路均 enabled=true，但没有任何规则引用备用 WG 时，按需编译省略闲置 WG（零后台保活）；
+        // 切换 defaultTunnelId 到 WG 后立即编入 WG 并省略闲置 VLESS
+        let idleWGConfig = AppRouterConfig(
+            tunnels: [wgTunnel, realityTunnel],
+            defaultTunnelId: realityTunnel.id,
+            globalMode: .whitelist,
+            appPolicies: [belayPolicy, chromePolicy],
+            networkSettings: NetworkSettings(bypassPrivateNetworks: true, dnsStrategy: .smartFakeIP)
+        )
+        let idleWGJSON = try SingBoxConfigCompiler.compile(
+            config: idleWGConfig,
+            detectedLocalDNS: "192.168.0.1",
+            ruleSetDir: rulesetsDir
+        )
+        XCTAssertFalse(idleWGJSON.contains("\"endpoints\""), "未被引用的闲置备用 WireGuard 不应编译启动")
+        XCTAssertTrue(idleWGJSON.contains("\"type\" : \"vless\""))
+
+        var switchedToWGConfig = idleWGConfig
+        switchedToWGConfig.defaultTunnelId = wgTunnel.id
+        let switchedWGJSON = try SingBoxConfigCompiler.compile(
+            config: switchedToWGConfig,
+            detectedLocalDNS: "192.168.0.1",
+            ruleSetDir: rulesetsDir
+        )
+        XCTAssertTrue(switchedWGJSON.contains("\"endpoints\""), "切回 WireGuard 为默认主线路后应立即编入 endpoints")
+        XCTAssertTrue(switchedWGJSON.contains("\"type\" : \"wireguard\""))
+        XCTAssertFalse(switchedWGJSON.contains("\"type\" : \"vless\""), "闲置未被引用的 VLESS 线路应按需省略")
+
         if let singBoxPath = AppPaths.discoverSingBoxBinary() {
-            for (label, json) in [("pure-reality", pureJSON), ("hybrid-wg-reality", hybridJSON)] {
+            for (label, json) in [
+                ("pure-reality", pureJSON),
+                ("hybrid-wg-reality", hybridJSON),
+                ("idle-wg-omitted", idleWGJSON),
+                ("switched-to-wg", switchedWGJSON)
+            ] {
                 let tmpURL = FileManager.default.temporaryDirectory
                     .appendingPathComponent("wgapprouter-\(label)-\(UUID().uuidString).json")
                 try json.write(to: tmpURL, atomically: true, encoding: .utf8)

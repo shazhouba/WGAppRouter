@@ -276,6 +276,8 @@ struct MenuBarPopoverView: View {
         let color: Color = proto == .vlessReality ? .purple : .blue
         return Text(proto.shortBadge)
             .font(.system(size: 9, weight: .bold))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: true)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .background(color.opacity(0.15), in: Capsule())

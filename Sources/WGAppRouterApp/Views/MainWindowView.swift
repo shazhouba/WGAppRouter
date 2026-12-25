@@ -144,58 +144,64 @@ struct MainWindowView: View {
 
     private var sidebarStatusCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 9, height: 9)
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(statusDotColor)
+                        .frame(width: 9, height: 9)
                     Text(viewModel.daemonConnected ? viewModel.daemonStatus.engineState.displayTitle : "后台服务未连接")
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
                     if let tunnel = viewModel.config.activeDefaultTunnel {
-                        HStack(spacing: 4) {
-                            if viewModel.config.tunnels.count > 1 {
-                                Menu {
-                                    ForEach(viewModel.config.tunnels) { item in
-                                        Button {
-                                            viewModel.switchActiveTunnel(id: item.id, autoReloadIfRunning: true)
-                                        } label: {
-                                            let mark = item.id == tunnel.id ? "✓ " : ""
-                                            Text("\(mark)[\(item.protocolType.shortBadge)] \(item.name)")
-                                        }
-                                    }
-                                } label: {
-                                    HStack(spacing: 3) {
-                                        Text(tunnel.name)
-                                            .font(.caption2)
-                                            .lineLimit(1)
-                                        Image(systemName: "chevron.up.chevron.down")
-                                            .font(.system(size: 8))
-                                    }
-                                    .foregroundStyle(.secondary)
-                                }
-                                .menuStyle(.borderlessButton)
-                                .fixedSize()
-                            } else {
-                                Text(tunnel.name)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            let color: Color = tunnel.protocolType == .vlessReality ? .purple : .blue
-                            Text(tunnel.protocolType.shortBadge)
-                                .font(.system(size: 8, weight: .bold))
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(color.opacity(0.15), in: Capsule())
-                                .foregroundStyle(color)
-                        }
-                    } else {
-                        Text("未配置隧道")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        let color: Color = tunnel.protocolType == .vlessReality ? .purple : .blue
+                        Text(tunnel.protocolType.shortBadge)
+                            .font(.system(size: 8.5, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: true)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(color.opacity(0.15), in: Capsule())
+                            .foregroundStyle(color)
                     }
                 }
-                Spacer()
+
+                if let tunnel = viewModel.config.activeDefaultTunnel {
+                    if viewModel.config.tunnels.count > 1 {
+                        Menu {
+                            ForEach(viewModel.config.tunnels) { item in
+                                Button {
+                                    viewModel.switchActiveTunnel(id: item.id, autoReloadIfRunning: true)
+                                } label: {
+                                    let mark = item.id == tunnel.id ? "✓ " : ""
+                                    Text("\(mark)[\(item.protocolType.shortBadge)] \(item.name)")
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(tunnel.name)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 8.5))
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Text(tunnel.name)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                } else {
+                    Text("未配置隧道")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if viewModel.isEngineRunning {

@@ -93,7 +93,7 @@ struct TunnelConfigView: View {
                                 tunnelListRow(tunnel)
                                     .tag(tunnel.id)
                                     .contextMenu {
-                                        if viewModel.config.defaultTunnelId != tunnel.id {
+                                        if viewModel.config.activeDefaultTunnel?.id != tunnel.id {
                                             Button("设为主线路\(viewModel.isEngineRunning ? "并热重载" : "")") {
                                                 viewModel.switchActiveTunnel(id: tunnel.id, autoReloadIfRunning: true)
                                             }
@@ -182,7 +182,7 @@ struct TunnelConfigView: View {
     }
 
     private func tunnelListRow(_ tunnel: WireGuardTunnel) -> some View {
-        let isDefault = viewModel.config.defaultTunnelId == tunnel.id
+        let isDefault = viewModel.config.activeDefaultTunnel?.id == tunnel.id
         return HStack(spacing: 8) {
             Image(systemName: isDefault ? "star.fill" : "network")
                 .foregroundStyle(isDefault ? .yellow : .secondary)
@@ -208,6 +208,8 @@ struct TunnelConfigView: View {
         let color: Color = proto == .vlessReality ? .purple : .blue
         return Text(proto.shortBadge)
             .font(.system(size: 9, weight: .bold))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: true)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .background(color.opacity(0.15), in: Capsule())
@@ -270,7 +272,7 @@ struct TunnelConfigView: View {
 
     private func tunnelEditor(index: Int) -> some View {
         let tunnel = viewModel.config.tunnels[index]
-        let isDefault = viewModel.config.defaultTunnelId == tunnel.id
+        let isDefault = viewModel.config.activeDefaultTunnel?.id == tunnel.id
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {

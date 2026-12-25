@@ -4,7 +4,7 @@ import Foundation
 public enum AppPaths {
     public static let appBundleIdentifier = "com.harvey.wgapprouter"
     public static let daemonLabel = "com.harvey.wgapprouter.daemon"
-    public static let daemonVersion = "1.5.1"
+    public static let daemonVersion = "1.5.2"
 
     /// 本地 Unix Domain Socket 路径（位于 /tmp 下，由 Daemon 创建并授权本机用户可读写）
     public static let socketPath = "/tmp/com.harvey.wgapprouter.daemon.sock"

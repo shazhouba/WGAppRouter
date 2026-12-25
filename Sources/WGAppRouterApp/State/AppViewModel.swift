@@ -243,7 +243,14 @@ final class AppViewModel {
     func deleteTunnel(id: UUID) {
         config.tunnels.removeAll { $0.id == id }
         if config.defaultTunnelId == id {
-            config.defaultTunnelId = config.tunnels.first?.id
+            if let firstEnabled = config.tunnels.first(where: \.enabled) {
+                config.defaultTunnelId = firstEnabled.id
+            } else if !config.tunnels.isEmpty {
+                config.tunnels[0].enabled = true
+                config.defaultTunnelId = config.tunnels[0].id
+            } else {
+                config.defaultTunnelId = nil
+            }
         }
         lastProbeResult = nil
         saveConfig()
@@ -253,13 +260,19 @@ final class AppViewModel {
         switchActiveTunnel(id: id, autoReloadIfRunning: false)
     }
 
-    /// 切换默认主线路；可选在引擎运行中自动平滑热重载生效
+    /// 切换默认主线路；若目标线路此前处于未启用状态则自动恢复启用，可选在引擎运行中自动平滑热重载生效
     func switchActiveTunnel(id: UUID, autoReloadIfRunning: Bool = true) {
-        guard config.defaultTunnelId != id,
-              let target = config.tunnels.first(where: { $0.id == id }) else {
+        guard let idx = config.tunnels.firstIndex(where: { $0.id == id }) else {
             return
         }
+        let isAlreadyActiveDefault = (config.activeDefaultTunnel?.id == id)
+        let wasDisabled = !config.tunnels[idx].enabled
+        guard !isAlreadyActiveDefault || wasDisabled || config.defaultTunnelId != id else {
+            return
+        }
+        config.tunnels[idx].enabled = true
         config.defaultTunnelId = id
+        let target = config.tunnels[idx]
         lastProbeResult = nil
         saveConfig()
         if autoReloadIfRunning && isEngineRunning {
